@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claude Code Prompt History</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d1117;
+      --bg-card: #161b22;
+      --bg-input: #0d1117;
+      --border: #30363d;
+      --border-hover: #484f58;
+      --text: #e6edf3;
+      --text-secondary: #8b949e;
+      --text-muted: #6e7681;
+      --accent: #58a6ff;
+      --accent-hover: #79c0ff;
+      --highlight-bg: rgba(227, 179, 65, 0.2);
+      --highlight-text: #e3b341;
+      --green: #3fb950;
+      --red: #f85149;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', Menlo, monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .container { max-width: 920px; margin: 0 auto; padding: 0 16px; }
+
+    /* Header */
+    .header {
+      padding: 24px 0 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .header h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; }
+    .header .count { font-size: 14px; color: var(--text-secondary); font-weight: 400; }
+
+    /* Controls */
+    .controls {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--bg);
+      padding: 16px 0 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .controls-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .search-wrap { flex: 1; min-width: 200px; position: relative; }
+    .search-wrap svg {
+      position: absolute; left: 10px; top: 50%;
+      transform: translateY(-50%); color: var(--text-muted); pointer-events: none;
+    }
+    .search-wrap input {
+      width: 100%; padding: 8px 12px 8px 34px;
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text); font-size: 14px;
+      font-family: var(--font-sans); outline: none; transition: border-color 0.15s;
+    }
+    .search-wrap input:focus { border-color: var(--accent); }
+    .search-wrap input::placeholder { color: var(--text-muted); }
+    .search-wrap .kbd {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      font-size: 11px; color: var(--text-muted); background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px;
+      font-family: var(--font-mono); pointer-events: none;
+    }
+    select {
+      padding: 8px 28px 8px 10px; background: var(--bg-input);
+      border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); font-size: 14px; font-family: var(--font-sans);
+      cursor: pointer; outline: none; appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 8px center;
+    }
+    select:focus { border-color: var(--accent); }
+    .btn {
+      padding: 8px 14px; background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text-secondary); font-size: 13px; font-family: var(--font-sans);
+      cursor: pointer; transition: all 0.15s; white-space: nowrap; user-select: none;
+    }
+    .btn:hover { border-color: var(--border-hover); color: var(--text); }
+    .btn.active { border-color: var(--accent); color: var(--accent); background: rgba(88,166,255,0.08); }
+
+    /* Stats */
+    .stats {
+      padding: 10px 0; font-size: 13px; color: var(--text-muted);
+      display: flex; gap: 16px; flex-wrap: wrap;
+    }
+    .stats span { white-space: nowrap; }
+    .clear-link { cursor: pointer; color: var(--accent); background: none; border: none; font-size: 13px; font-family: var(--font-sans); }
+
+    /* Entry cards */
+    .entry-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 8px; margin-bottom: 8px; padding: 14px 16px;
+      border-left: 4px solid var(--border); transition: border-color 0.15s;
+    }
+    .entry-card:hover { border-color: var(--border-hover); }
+    .entry-meta {
+      display: flex; justify-content: space-between; align-items: baseline;
+      gap: 8px; margin-bottom: 8px; flex-wrap: wrap;
+    }
+    .entry-meta-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .project-badge {
+      font-size: 12px; font-weight: 500; color: var(--accent);
+      background: rgba(88,166,255,0.1); padding: 2px 8px; border-radius: 12px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px;
+    }
+    .session-id { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
+    .entry-meta-right { text-align: right; flex-shrink: 0; }
+    .entry-time { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+    .entry-relative { font-size: 11px; color: var(--text-muted); }
+    .entry-display {
+      font-size: 14px; line-height: 1.6; white-space: pre-wrap;
+      word-break: break-word; color: var(--text);
+    }
+    .entry-display mark {
+      background: var(--highlight-bg); color: var(--highlight-text);
+      border-radius: 2px; padding: 0 1px;
+    }
+
+    /* Pasted content */
+    .paste-toggle {
+      margin-top: 10px; font-size: 12px; color: var(--text-muted);
+      cursor: pointer; user-select: none; display: inline-flex;
+      align-items: center; gap: 4px; padding: 4px 8px; border-radius: 4px;
+      background: rgba(110,118,129,0.08); transition: color 0.15s; border: none;
+      font-family: var(--font-sans);
+    }
+    .paste-toggle:hover { color: var(--text-secondary); }
+    .paste-toggle .arrow { transition: transform 0.2s; display: inline-block; }
+    .paste-toggle .arrow.open { transform: rotate(90deg); }
+    .paste-content {
+      margin-top: 8px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 12px; font-family: var(--font-mono);
+      font-size: 12px; line-height: 1.5; white-space: pre-wrap;
+      word-break: break-word; color: var(--text-secondary);
+      max-height: 300px; overflow-y: auto;
+    }
+    .paste-label {
+      font-size: 11px; color: var(--text-muted); margin-bottom: 4px;
+      margin-top: 8px; font-weight: 500;
+    }
+    .paste-unavailable { font-style: italic; color: var(--text-muted); }
+
+    /* Response */
+    .response-toggle {
+      margin-top: 10px; font-size: 12px; color: var(--green);
+      cursor: pointer; user-select: none; display: inline-flex;
+      align-items: center; gap: 4px; padding: 4px 8px; border-radius: 4px;
+      background: rgba(63,185,80,0.08); transition: color 0.15s; border: none;
+      font-family: var(--font-sans); margin-right: 6px;
+    }
+    .response-toggle:hover { color: var(--accent-hover); }
+    .response-toggle .arrow { transition: transform 0.2s; display: inline-block; }
+    .response-toggle .arrow.open { transform: rotate(90deg); }
+    .response-content {
+      margin-top: 8px; background: rgba(63,185,80,0.04);
+      border: 1px solid rgba(63,185,80,0.2); border-radius: 6px;
+      padding: 14px; font-size: 14px; line-height: 1.6;
+      white-space: pre-wrap; word-break: break-word; color: var(--text);
+      max-height: 500px; overflow-y: auto;
+    }
+    .response-loading {
+      margin-top: 8px; padding: 12px; color: var(--text-muted);
+      font-size: 13px; font-style: italic;
+    }
+    .response-error {
+      margin-top: 8px; padding: 12px; color: var(--red);
+      font-size: 13px;
+    }
+    .response-unavailable {
+      margin-top: 8px; padding: 12px; color: var(--text-muted);
+      font-size: 13px; font-style: italic;
+    }
+
+    /* Session group */
+    .session-header {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px 16px; margin-bottom: 4px;
+      cursor: pointer; display: flex; justify-content: space-between;
+      align-items: center; gap: 12px; transition: border-color 0.15s;
+      border-left: 4px solid var(--border);
+    }
+    .session-header:hover { border-color: var(--border-hover); }
+    .session-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .session-count {
+      font-size: 12px; color: var(--text-muted); background: rgba(110,118,129,0.12);
+      padding: 2px 8px; border-radius: 10px; white-space: nowrap;
+    }
+    .session-dates { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .session-arrow { color: var(--text-muted); transition: transform 0.2s; font-size: 14px; }
+    .session-arrow.open { transform: rotate(90deg); }
+    .session-entries {
+      margin-left: 16px; margin-bottom: 12px;
+      border-left: 2px solid var(--border); padding-left: 12px;
+    }
+
+    /* Loading & states */
+    .loading { text-align: center; padding: 60px 20px; color: var(--text-muted); }
+    .loading .spinner {
+      width: 24px; height: 24px; border: 2px solid var(--border);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 0.8s linear infinite; margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .empty { text-align: center; padding: 48px 20px; color: var(--text-muted); }
+    .empty p { margin-bottom: 12px; }
+    .empty button, .error button {
+      padding: 6px 16px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--accent); font-size: 13px; cursor: pointer;
+      font-family: var(--font-sans);
+    }
+    .error { text-align: center; padding: 48px 20px; color: var(--red); }
+    .error button { margin-top: 12px; }
+    .load-more { text-align: center; padding: 16px; color: var(--text-muted); font-size: 13px; }
+    [hidden] { display: none !important; }
+
+    @media (max-width: 640px) {
+      .controls-row { flex-direction: column; align-items: stretch; }
+      .search-wrap { min-width: 0; }
+      .entry-meta { flex-direction: column; gap: 4px; }
+      .entry-meta-right { text-align: left; }
+      .project-badge { max-width: 100%; }
+      select { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Claude Code Prompt History</h1>
+      <span class="count" id="total-count"></span>
+    </div>
+
+    <div class="controls">
+      <div class="controls-row">
+        <div class="search-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="search-input" type="text" placeholder="Search prompts..." />
+          <span class="kbd">/</span>
+        </div>
+        <select id="project-select">
+          <option value="">All Projects</option>
+        </select>
+      </div>
+      <div class="controls-row">
+        <button class="btn" id="sort-btn">&darr; Newest first</button>
+        <button class="btn" id="group-btn">&#9633; Group by session</button>
+        <button class="btn" id="search-responses-btn">&#9633; Search responses</button>
+      </div>
+    </div>
+
+    <div class="stats" id="stats-bar"></div>
+
+    <div id="loading" class="loading">
+      <div class="spinner"></div>
+      Loading history...
+    </div>
+    <div id="error" class="error" hidden></div>
+    <div id="entry-list"></div>
+    <div id="sentinel" class="load-more" hidden></div>
+  </div>
+
+  <script type="module">
+    import { reactive, watch } from 'https://esm.sh/@arrow-js/core';
+    import uFuzzy from 'https://esm.sh/@leeoniya/ufuzzy@1.0.19';
+
+    // --- State ---
+    const state = reactive({
+      searchQuery: '',
+      selectedProject: '',
+      sortOrder: 'newest',
+      groupBySession: false,
+      searchResponses: false,
+      loading: true,
+      error: '',
+      visibleCount: 50,
+      expandedPaste: {},
+      expandedSessions: {},
+      expandedResponses: {},
+      renderTick: 0,
+    });
+
+    // Cache for loaded responses: key -> { status: 'loading'|'loaded'|'error'|'unavailable', text: string }
+    const responseCache = {};
+
+    let allEntries = [];
+    let haystack = [];          // searchable text per entry (prompts + pastes)
+    let haystackResponses = []; // searchable text per entry (responses only)
+    let projectList = [];
+    let debounceTimer = null;
+
+    const uf = new uFuzzy({ intraMode: 1, intraIns: 1 });
+
+    // --- DOM refs ---
+    const $totalCount = document.getElementById('total-count');
+    const $searchInput = document.getElementById('search-input');
+    const $projectSelect = document.getElementById('project-select');
+    const $sortBtn = document.getElementById('sort-btn');
+    const $groupBtn = document.getElementById('group-btn');
+    const $searchResponsesBtn = document.getElementById('search-responses-btn');
+    const $statsBar = document.getElementById('stats-bar');
+    const $loading = document.getElementById('loading');
+    const $error = document.getElementById('error');
+    const $entryList = document.getElementById('entry-list');
+    const $sentinel = document.getElementById('sentinel');
+
+    // --- Utilities ---
+    function formatTimestamp(ms) {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric',
+        hour: 'numeric', minute: '2-digit', hour12: true,
+      }).format(new Date(ms));
+    }
+
+    function getRelativeTime(ms) {
+      const diff = Date.now() - ms;
+      const mins = Math.floor(diff / 60000);
+      if (mins < 1) return 'just now';
+      if (mins < 60) return `${mins}m ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}h ago`;
+      const days = Math.floor(hrs / 24);
+      if (days < 30) return `${days}d ago`;
+      const months = Math.floor(days / 30);
+      return `${months}mo ago`;
+    }
+
+    function extractProjectName(p) {
+      if (!p) return 'Unknown';
+      if (/^\/Users\/[^/]+$/.test(p)) return '~ (Home)';
+      return p.split('/').pop() || p;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    // Highlighting is now done via uFuzzy — see renderEntryCard
+
+    function sessionColor(id) {
+      let hash = 0;
+      for (let i = 0; i < id.length; i++) hash = ((hash << 5) - hash) + id.charCodeAt(i);
+      return `hsl(${Math.abs(hash) % 360}, 55%, 55%)`;
+    }
+
+    // --- Filtering (uFuzzy) ---
+    // Cache search results to avoid recomputing during render
+    let lastQuery = '';
+    let lastProject = '';
+    let lastSort = '';
+    let lastEntryCount = 0;
+    let lastSearchResponses = false;
+    let cachedFiltered = [];
+
+    function getFilteredEntries() {
+      const query = state.searchQuery;
+      const project = state.selectedProject;
+      const sort = state.sortOrder;
+      const entryCount = allEntries.length;
+      const searchResp = state.searchResponses;
+
+      // Return cache if inputs haven't changed
+      if (query === lastQuery && project === lastProject && sort === lastSort
+          && entryCount === lastEntryCount && searchResp === lastSearchResponses) {
+        return cachedFiltered;
+      }
+      lastQuery = query;
+      lastProject = project;
+      lastSort = sort;
+      lastEntryCount = entryCount;
+      lastSearchResponses = searchResp;
+
+      // Step 1: project filter
+      let indices = null; // null means "all"
+      if (project) {
+        indices = [];
+        for (let i = 0; i < allEntries.length; i++) {
+          if (allEntries[i].project === project) indices.push(i);
+        }
+      }
+
+      // Step 2: fuzzy search
+      if (query) {
+        const activeHaystack = searchResp ? haystackResponses : haystack;
+        const searchHaystack = indices
+          ? indices.map(i => activeHaystack[i])
+          : activeHaystack;
+        const [idxs, info, order] = uf.search(searchHaystack, query);
+
+        if (!idxs || idxs.length === 0) {
+          cachedFiltered = [];
+          return cachedFiltered;
+        }
+
+        // Build results in relevance order
+        const results = [];
+        if (order && info) {
+          for (let i = 0; i < order.length; i++) {
+            const infoIdx = order[i];
+            const haystackIdx = info.idx[infoIdx];
+            const entryIdx = indices ? indices[haystackIdx] : haystackIdx;
+            results.push(allEntries[entryIdx]);
+            // Highlights are computed on-demand in getHighlightedDisplay()
+          }
+        } else {
+          // No info/order — just use idxs
+          for (const haystackIdx of idxs) {
+            const entryIdx = indices ? indices[haystackIdx] : haystackIdx;
+            results.push(allEntries[entryIdx]);
+          }
+        }
+
+        cachedFiltered = results;
+      } else {
+        // No search query — just filter by project + sort
+        let results = indices
+          ? indices.map(i => allEntries[i])
+          : [...allEntries];
+        if (sort === 'oldest') results = results.reverse();
+        cachedFiltered = results;
+        return cachedFiltered;
+      }
+
+      // When searching, results are already ranked by relevance — don't re-sort by date
+      if (!query && sort === 'oldest') {
+        cachedFiltered = cachedFiltered.reverse();
+      }
+
+      return cachedFiltered;
+    }
+
+    function getHighlightedDisplay(entry) {
+      if (!state.searchQuery) return escapeHtml(entry.display);
+      // Run uFuzzy on just the display text to get highlight ranges
+      const [idxs, info, order] = uf.search([entry.display], state.searchQuery);
+      if (idxs && info && order && order.length > 0) {
+        return uFuzzy.highlight(entry.display, info.ranges[order[0]],
+          (part, matched) => matched ? '<mark>' + escapeHtml(part) + '</mark>' : escapeHtml(part)
+        );
+      }
+      // Entry matched via pasted content, not display text — no highlights
+      return escapeHtml(entry.display);
+    }
+
+    const ONE_HOUR_MS = 60 * 60 * 1000;
+
+    // --- Response loading ---
+    async function loadResponse(entry, key) {
+      const isRecent = (Date.now() - entry.timestamp) < ONE_HOUR_MS;
+
+      // Allow retrying recent entries that were marked unavailable
+      if (responseCache[key]) {
+        if (responseCache[key].status === 'unavailable' && isRecent) {
+          delete responseCache[key]; // clear cache to retry
+        } else {
+          return;
+        }
+      }
+
+      // Check if response was pre-loaded from DB
+      if (entry.response && entry.response !== '__unavailable__') {
+        responseCache[key] = { status: 'loaded', text: entry.response };
+        state.renderTick++;
+        return;
+      }
+      if (entry.response === '__unavailable__' && !isRecent) {
+        responseCache[key] = { status: 'unavailable', text: '' };
+        state.renderTick++;
+        return;
+      }
+
+      // Fetch from server (will check DB then fall back to session files)
+      responseCache[key] = { status: 'loading', text: '' };
+      state.renderTick++;
+      try {
+        const params = new URLSearchParams({
+          project: entry.project,
+          sessionId: entry.sessionId,
+          timestamp: String(entry.timestamp),
+        });
+        const res = await fetch(`/api/response?${params}`);
+        const data = await res.json();
+        if (!res.ok || !data.response) {
+          responseCache[key] = { status: isRecent ? 'pending' : 'unavailable', text: '' };
+        } else {
+          responseCache[key] = { status: 'loaded', text: data.response };
+          entry.response = data.response;
+        }
+      } catch (e) {
+        responseCache[key] = { status: isRecent ? 'pending' : 'unavailable', text: '' };
+      }
+      state.renderTick++;
+    }
+
+    // --- Render helpers (return HTML strings) ---
+    function renderPastedItems(entry, entryKey) {
+      const items = Object.entries(entry.pastedContents);
+      return items.map(([k, v]) => {
+        if (v.content) {
+          return `<div class="paste-label">Pasted Text #${escapeHtml(k)}</div>
+                  <div class="paste-content">${escapeHtml(v.content)}</div>`;
+        }
+        return `<div class="paste-label">Pasted Text #${escapeHtml(k)}</div>
+                <div class="paste-content paste-unavailable">Content not available (stored as hash: ${escapeHtml(v.contentHash || 'unknown')})</div>`;
+      }).join('');
+    }
+
+    function renderResponseBlock(key) {
+      const cached = responseCache[key];
+      if (!cached) return '';
+      if (cached.status === 'loading') {
+        return `<div class="response-loading">Loading response...</div>`;
+      }
+      if (cached.status === 'error') {
+        return `<div class="response-error">Failed to load response: ${escapeHtml(cached.text)}</div>`;
+      }
+      if (cached.status === 'pending') {
+        return `<div class="response-loading">Response not available yet — click again to retry.</div>`;
+      }
+      if (cached.status === 'unavailable') {
+        return `<div class="response-unavailable">No response found for this prompt.</div>`;
+      }
+      return `<div class="response-content">${escapeHtml(cached.text)}</div>`;
+    }
+
+    function renderEntryCard(entry, index) {
+      const color = sessionColor(entry.sessionId);
+      const key = `${entry.timestamp}-${index}`;
+      const pasteKeys = entry.pastedContents ? Object.keys(entry.pastedContents) : [];
+      const hasPaste = pasteKeys.length > 0;
+      const isExpanded = state.expandedPaste[key];
+      const isResponseOpen = state.expandedResponses[key];
+      const displayHtml = getHighlightedDisplay(entry);
+
+      // Response toggle
+      const respArrowClass = isResponseOpen ? 'arrow open' : 'arrow';
+      let responseHtml = `<button class="response-toggle" data-response-key="${escapeHtml(key)}" data-project="${escapeHtml(entry.project)}" data-session="${escapeHtml(entry.sessionId)}" data-timestamp="${entry.timestamp}">
+        <span class="${respArrowClass}">\u25B6</span> Claude response
+      </button>`;
+      if (isResponseOpen) {
+        responseHtml += renderResponseBlock(key);
+      }
+
+      // Pasted content toggle
+      let pasteHtml = '';
+      if (hasPaste) {
+        const arrowClass = isExpanded ? 'arrow open' : 'arrow';
+        const label = `Pasted content (${pasteKeys.length} item${pasteKeys.length > 1 ? 's' : ''})`;
+        pasteHtml = `<button class="paste-toggle" data-paste-key="${escapeHtml(key)}">
+          <span class="${arrowClass}">\u25B6</span> ${label}
+        </button>`;
+        if (isExpanded) {
+          pasteHtml += renderPastedItems(entry, key);
+        }
+      }
+
+      return `<div class="entry-card" style="border-left-color: ${color}">
+        <div class="entry-meta">
+          <div class="entry-meta-left">
+            <span class="project-badge">${escapeHtml(extractProjectName(entry.project))}</span>
+            <span class="session-id">${escapeHtml(entry.sessionId.slice(0, 8))}</span>
+          </div>
+          <div class="entry-meta-right">
+            <div class="entry-time">${formatTimestamp(entry.timestamp)}</div>
+            <div class="entry-relative">${getRelativeTime(entry.timestamp)}</div>
+          </div>
+        </div>
+        <div class="entry-display">${displayHtml}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">
+          ${responseHtml}
+          ${pasteHtml}
+        </div>
+      </div>`;
+    }
+
+    function renderSessionGroupHtml(sessionId, entries) {
+      const color = sessionColor(sessionId);
+      const first = entries[entries.length - 1];
+      const isOpen = state.expandedSessions[sessionId];
+      const arrowClass = isOpen ? 'session-arrow open' : 'session-arrow';
+
+      let inner = '';
+      if (isOpen) {
+        inner = `<div class="session-entries">
+          ${entries.map((e, i) => renderEntryCard(e, `${sessionId}-${i}`)).join('')}
+        </div>`;
+      }
+
+      return `<div>
+        <div class="session-header" style="border-left-color: ${color}" data-session-id="${escapeHtml(sessionId)}">
+          <div class="session-info">
+            <span class="project-badge">${escapeHtml(extractProjectName(first.project))}</span>
+            <span class="session-count">${entries.length} prompt${entries.length > 1 ? 's' : ''}</span>
+            <span class="session-id">${escapeHtml(sessionId.slice(0, 8))}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="session-dates">${formatTimestamp(first.timestamp)}</span>
+            <span class="${arrowClass}">\u25B6</span>
+          </div>
+        </div>
+        ${inner}
+      </div>`;
+    }
+
+    // --- Main render ---
+    function render() {
+      // Access reactive state to establish dependencies
+      const loading = state.loading;
+      const error = state.error;
+      const query = state.searchQuery;
+      const project = state.selectedProject;
+      const sort = state.sortOrder;
+      const grouped = state.groupBySession;
+      const visible = state.visibleCount;
+      const _tick = state.renderTick; // force re-render on tick
+
+      // Loading
+      $loading.hidden = !loading;
+      $error.hidden = !error || loading;
+      $entryList.hidden = loading || !!error;
+      $sentinel.hidden = loading || !!error;
+
+      if (loading) return;
+
+      if (error) {
+        $error.innerHTML = `<p>Failed to load history: ${escapeHtml(error)}</p>
+          <button id="retry-btn">Retry</button>`;
+        document.getElementById('retry-btn')?.addEventListener('click', loadHistory);
+        return;
+      }
+
+      // Update controls text
+      $totalCount.textContent = `${allEntries.length} prompts`;
+      $sortBtn.innerHTML = sort === 'newest' ? '&darr; Newest first' : '&uarr; Oldest first';
+      $sortBtn.classList.toggle('active', sort === 'oldest');
+      $groupBtn.innerHTML = grouped ? '\u25A3 Grouped by session' : '\u25A1 Group by session';
+      $groupBtn.classList.toggle('active', grouped);
+      const sr = state.searchResponses;
+      $searchResponsesBtn.innerHTML = sr ? '\u25A3 Search responses' : '\u25A1 Search responses';
+      $searchResponsesBtn.classList.toggle('active', sr);
+      $searchInput.placeholder = sr ? 'Search Claude responses...' : 'Search prompts...';
+      $groupBtn.classList.toggle('active', grouped);
+
+      const filtered = getFilteredEntries();
+      const totalFiltered = filtered.length;
+      const uniqueSessions = new Set(filtered.map(e => e.sessionId)).size;
+
+      // Stats
+      const hasFilters = query || project;
+      let statsHtml = '';
+      if (grouped) {
+        const groupMap = new Map();
+        for (const e of filtered) {
+          if (!groupMap.has(e.sessionId)) groupMap.set(e.sessionId, []);
+          groupMap.get(e.sessionId).push(e);
+        }
+        statsHtml = `<span>${totalFiltered} prompts in ${groupMap.size} sessions</span>`;
+      } else {
+        const vis = Math.min(visible, totalFiltered);
+        statsHtml = `<span>Showing ${vis} of ${totalFiltered} prompts</span>`;
+      }
+      statsHtml += `<span>${uniqueSessions} sessions</span>`;
+      if (hasFilters) {
+        statsHtml += `<button class="clear-link" id="clear-filters">Clear filters</button>`;
+      }
+      $statsBar.innerHTML = statsHtml;
+      document.getElementById('clear-filters')?.addEventListener('click', clearFilters);
+
+      // Entry list
+      if (totalFiltered === 0) {
+        $entryList.innerHTML = `<div class="empty">
+          <p>No prompts match your search.</p>
+          <button id="clear-empty">Clear filters</button>
+        </div>`;
+        $sentinel.hidden = true;
+        document.getElementById('clear-empty')?.addEventListener('click', clearFilters);
+        return;
+      }
+
+      if (grouped) {
+        const groupMap = new Map();
+        for (const e of filtered) {
+          if (!groupMap.has(e.sessionId)) groupMap.set(e.sessionId, []);
+          groupMap.get(e.sessionId).push(e);
+        }
+        let html = '';
+        for (const [id, entries] of groupMap) {
+          html += renderSessionGroupHtml(id, entries);
+        }
+        $entryList.innerHTML = html;
+        $sentinel.hidden = true;
+
+        // Attach session toggle listeners
+        $entryList.querySelectorAll('.session-header[data-session-id]').forEach(el => {
+          el.addEventListener('click', () => {
+            const sid = el.dataset.sessionId;
+            state.expandedSessions = { ...state.expandedSessions, [sid]: !state.expandedSessions[sid] };
+          });
+        });
+      } else {
+        const visible_entries = filtered.slice(0, visible);
+        $entryList.innerHTML = visible_entries.map((e, i) => renderEntryCard(e, i)).join('');
+        const hasMore = visible < totalFiltered;
+        $sentinel.hidden = false;
+        $sentinel.textContent = hasMore ? 'Loading more...' : 'End of results';
+        $sentinel.id = hasMore ? 'sentinel' : '';
+      }
+
+      // Attach paste toggle listeners
+      $entryList.querySelectorAll('.paste-toggle[data-paste-key]').forEach(el => {
+        el.addEventListener('click', () => {
+          const key = el.dataset.pasteKey;
+          state.expandedPaste = { ...state.expandedPaste, [key]: !state.expandedPaste[key] };
+        });
+      });
+
+      // Attach response toggle listeners
+      $entryList.querySelectorAll('.response-toggle[data-response-key]').forEach(el => {
+        el.addEventListener('click', () => {
+          const key = el.dataset.responseKey;
+          const isOpen = !state.expandedResponses[key];
+          state.expandedResponses = { ...state.expandedResponses, [key]: isOpen };
+          if (isOpen && !responseCache[key]) {
+            loadResponse({
+              project: el.dataset.project,
+              sessionId: el.dataset.session,
+              timestamp: parseInt(el.dataset.timestamp, 10),
+            }, key);
+          }
+        });
+      });
+    }
+
+    // --- Watch state and re-render ---
+    watch(render);
+
+    // --- Event handlers ---
+    $searchInput.addEventListener('input', (e) => {
+      clearTimeout(debounceTimer);
+      const val = e.target.value;
+      debounceTimer = setTimeout(() => {
+        lastQuery = ''; // invalidate cache
+        state.searchQuery = val;
+        state.visibleCount = 50;
+        state.expandedSessions = {};
+      }, 150);
+    });
+
+    $projectSelect.addEventListener('change', (e) => {
+      state.selectedProject = e.target.value;
+      state.visibleCount = 50;
+      state.expandedSessions = {};
+    });
+
+    $sortBtn.addEventListener('click', () => {
+      state.sortOrder = state.sortOrder === 'newest' ? 'oldest' : 'newest';
+      state.visibleCount = 50;
+    });
+
+    $groupBtn.addEventListener('click', () => {
+      state.groupBySession = !state.groupBySession;
+      state.visibleCount = 50;
+      state.expandedSessions = {};
+    });
+
+    $searchResponsesBtn.addEventListener('click', () => {
+      state.searchResponses = !state.searchResponses;
+      state.visibleCount = 50;
+    });
+
+    function clearFilters() {
+      state.searchQuery = '';
+      state.selectedProject = '';
+      state.visibleCount = 50;
+      $searchInput.value = '';
+      $projectSelect.value = '';
+    }
+
+    // --- Keyboard shortcuts ---
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && document.activeElement !== $searchInput) {
+        e.preventDefault();
+        $searchInput.focus();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        $searchInput.focus();
+      }
+      if (e.key === 'Escape' && document.activeElement === $searchInput) {
+        $searchInput.value = '';
+        state.searchQuery = '';
+        state.visibleCount = 50;
+        $searchInput.blur();
+      }
+    });
+
+    // --- Infinite scroll ---
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) {
+        const filtered = getFilteredEntries();
+        if (state.visibleCount < filtered.length) {
+          state.visibleCount += 50;
+        }
+      }
+    }, { rootMargin: '300px' });
+
+    // Re-observe sentinel after each render
+    const originalRender = render;
+    function observeSentinel() {
+      const el = document.getElementById('sentinel');
+      if (el) {
+        observer.disconnect();
+        observer.observe(el);
+      }
+    }
+    // Use MutationObserver to re-observe sentinel after DOM updates
+    const mutObs = new MutationObserver(observeSentinel);
+    mutObs.observe($entryList.parentElement, { childList: true, subtree: true });
+
+    // --- Load data ---
+    async function loadHistory() {
+      state.loading = true;
+      state.error = '';
+      try {
+        const res = await fetch('/api/history');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        data.sort((a, b) => b.timestamp - a.timestamp);
+        allEntries = data;
+
+        // Build haystack for uFuzzy (searchable text per entry)
+        haystack = data.map(e => {
+          let text = e.display;
+          if (e.pastedContents) {
+            for (const v of Object.values(e.pastedContents)) {
+              if (v.content) text += ' ' + v.content;
+            }
+          }
+          return text;
+        });
+
+        // Build response haystack (for "Search responses" mode)
+        haystackResponses = data.map(e => {
+          const r = e.response;
+          return (r && r !== '__unavailable__') ? r : '';
+        });
+
+        // Build project list
+        const projectSet = new Map();
+        for (const e of data) {
+          if (!projectSet.has(e.project)) {
+            projectSet.set(e.project, extractProjectName(e.project));
+          }
+        }
+        projectList = [...projectSet.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+
+        // Populate project dropdown
+        $projectSelect.innerHTML = `<option value="">All Projects (${projectList.length})</option>`
+          + projectList.map(([path, name]) =>
+            `<option value="${escapeHtml(path)}">${escapeHtml(name)}</option>`
+          ).join('');
+
+        state.loading = false;
+      } catch (e) {
+        state.error = e.message;
+        state.loading = false;
+      }
+    }
+
+    await loadHistory();
+
+    // --- SSE: live updates without polling ---
+    const evtSource = new EventSource('/api/stream');
+    evtSource.onmessage = (event) => {
+      const newEntries = JSON.parse(event.data);
+      if (!newEntries.length) return;
+
+      // Merge new entries (they arrive in file order, we display newest-first)
+      for (const entry of newEntries) {
+        allEntries.unshift(entry);
+        // Prepend to haystack
+        let text = entry.display;
+        if (entry.pastedContents) {
+          for (const v of Object.values(entry.pastedContents)) {
+            if (v.content) text += ' ' + v.content;
+          }
+        }
+        haystack.unshift(text);
+        const r = entry.response;
+        haystackResponses.unshift((r && r !== '__unavailable__') ? r : '');
+      }
+
+      // Update project dropdown if new projects appeared
+      let projectsChanged = false;
+      for (const e of newEntries) {
+        const existing = projectList.find(([p]) => p === e.project);
+        if (!existing) {
+          projectList.push([e.project, extractProjectName(e.project)]);
+          projectsChanged = true;
+        }
+      }
+      if (projectsChanged) {
+        projectList.sort((a, b) => a[1].localeCompare(b[1]));
+        const selected = $projectSelect.value;
+        $projectSelect.innerHTML = `<option value="">All Projects (${projectList.length})</option>`
+          + projectList.map(([path, name]) =>
+            `<option value="${escapeHtml(path)}">${escapeHtml(name)}</option>`
+          ).join('');
+        $projectSelect.value = selected;
+      }
+
+      // Trigger re-render (cache busts via entryCount change)
+      state.renderTick++;
+    };
+  </script>
+</body>
+</html>
